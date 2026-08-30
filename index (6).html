@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Time Ledger — Two-Person Hours Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink: #12141c;
+    --ink-soft: #1c212b;
+    --ink-soft-2: #232936;
+    --paper: #e7e9e2;
+    --paper-2: #dfe2d9;
+    --line-dark: #363c49;
+    --line-paper: #c7ccbc;
+    --steel: #8fa3b0;
+    --confirmed: #35916a;
+    --confirmed-dim: #274a3c;
+    --pending: #c9a227;
+    --pending-dim: #4a3f1a;
+    --danger: #b23a34;
+    --text-on-ink: #edeee6;
+    --text-dim: #9aa0ac;
+    --text-on-paper: #1b1e22;
+    --radius: 10px;
+    --mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --sans: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  *{ box-sizing: border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background: var(--ink);
+    color: var(--text-on-ink);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 32px 16px 80px;
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+
+  .wrap{ max-width: 980px; margin: 0 auto; }
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex; align-items:center; gap:22px;
+    padding-bottom: 24px; margin-bottom: 28px;
+    border-bottom: 1px solid var(--line-dark);
+  }
+  .clock-face{ flex: none; width:64px; height:64px; }
+  .clock-face circle.rim{ fill: var(--ink-soft); stroke: var(--steel); stroke-width:2; }
+  .tick{ stroke: var(--steel); stroke-width:1.5; opacity:0.6; }
+  .hand{ stroke: var(--text-on-ink); stroke-linecap: round; }
+  .hand.sec{ stroke: var(--pending); stroke-width:1; }
+
+  h1{
+    font-family: var(--mono);
+    font-size: 22px;
+    letter-spacing: 0.5px;
+    margin: 0;
+    text-transform: uppercase;
+  }
+  header p{ margin: 4px 0 0; color: var(--text-dim); font-size: 13px; }
+
+  /* ---------- Actor toggle ---------- */
+  .actor-bar{
+    margin-left: auto; text-align:right; flex-shrink:0;
+  }
+  .actor-bar .label{ font-size:11px; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:6px;}
+  .actor-btns{ display:flex; gap:6px; }
+  .actor-btns button{
+    font-family: var(--sans); font-weight:600; font-size:13px;
+    padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line-dark);
+    background: var(--ink-soft); color: var(--text-dim); cursor:pointer;
+    transition: all .15s ease;
+  }
+  .actor-btns button.active{
+    background: var(--steel); color: var(--ink); border-color: var(--steel);
+  }
+  .actor-btns button:hover:not(.active){ border-color: var(--steel); color: var(--text-on-ink); }
+
+  .passcode-link{ margin-top:8px; font-size:11px; }
+  .passcode-link a{ color: var(--text-dim); cursor:pointer; text-decoration: underline; }
+  .passcode-link a:hover{ color: var(--text-on-ink); }
+
+  /* ---------- Totals cards ---------- */
+  .totals{ display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-bottom: 28px; }
+  @media (max-width:600px){ .totals{ grid-template-columns: 1fr; } }
+  .total-card{
+    background: var(--paper); color: var(--text-on-paper);
+    border-radius: var(--radius); padding: 18px 20px;
+    position: relative; overflow: hidden;
+  }
+  .total-card .name{
+    font-weight:700; font-size:15px; cursor:pointer; display:inline-block;
+    border-bottom: 1px dashed var(--line-paper);
+  }
+  .total-card .name:hover{ border-bottom-color: var(--text-on-paper); }
+  .total-card .big{
+    font-family: var(--mono); font-size: 34px; font-weight:600; margin: 10px 0 2px;
+  }
+  .total-card .sub{ font-size: 12px; color: #55595f; }
+  .total-card .sub b.pending-num{ color:#8a6d10; }
+
+  /* ---------- Panels ---------- */
+  .panel{
+    background: var(--ink-soft); border: 1px solid var(--line-dark);
+    border-radius: var(--radius); padding: 20px; margin-bottom: 22px;
+  }
+  .panel h2{
+    font-family: var(--mono); font-size: 13px; text-transform: uppercase;
+    letter-spacing: 0.8px; color: var(--text-dim); margin: 0 0 16px;
+  }
+
+  /* ---------- Form ---------- */
+  form.entry-form{ display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
+  .field{ display:flex; flex-direction:column; gap:5px; }
+  .field label{ font-size:11px; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.4px; }
+  .field input, .field select{
+    background: var(--ink-soft-2); border:1px solid var(--line-dark); color:var(--text-on-ink);
+    padding:9px 10px; border-radius:6px; font-family: var(--sans); font-size:14px;
+  }
+  .field input:focus, .field select:focus{ outline: 2px solid var(--steel); outline-offset:1px; }
+  .field.notes{ flex: 1 1 180px; min-width: 160px; }
+  .field.notes input{ width:100%; }
+  form.entry-form button{
+    background: var(--steel); color: var(--ink); border:none; font-weight:700;
+    padding: 10px 18px; border-radius:6px; cursor:pointer; font-size:14px;
+    font-family: var(--sans);
+  }
+  form.entry-form button:hover{ filter: brightness(1.08); }
+  form.entry-form .cancel-edit{
+    background:transparent; border:1px solid var(--line-dark); color:var(--text-dim); font-weight:500;
+  }
+  .logging-for{ font-size:13px; color:var(--text-dim); margin-bottom:12px; }
+  .logging-for b{ color:var(--text-on-ink); }
+
+  /* ---------- Entries table ---------- */
+  .table-scroll{ overflow-x:auto; }
+  table{ width:100%; border-collapse: collapse; font-size:14px; }
+  thead th{
+    text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:0.5px;
+    color: var(--text-dim); padding: 6px 10px; border-bottom:1px solid var(--line-dark);
+    font-weight:600;
+  }
+  tbody td{
+    padding: 10px; border-bottom: 1px dashed var(--line-dark); vertical-align: middle;
+  }
+  tbody tr.confirmed{ background: rgba(53,145,106,0.06); }
+  .person-tag{
+    font-family: var(--mono); font-size:11px; padding:3px 8px; border-radius:999px;
+    display:inline-block; font-weight:600;
+  }
+  .person-tag.a{ background:#2c3a52; color:#a9c6e8; }
+  .person-tag.b{ background:#4a2f4a; color:#e2b8e2; }
+  .hours{ font-family: var(--mono); font-weight:600; }
+  .notes-cell{ color: var(--text-dim); font-size:13px; max-width: 160px; }
+
+  .confirm-cell{ text-align:center; }
+  .confirm-wrap{ display:inline-flex; align-items:center; gap:6px; }
+  .confirm-wrap input[type=checkbox]{ width:18px; height:18px; accent-color: var(--confirmed); cursor:pointer; }
+  .confirm-wrap input[type=checkbox]:disabled{ cursor:not-allowed; opacity:0.4; }
+  .stamp{
+    font-family: var(--mono); font-size:10px; font-weight:700; letter-spacing:1px;
+    color: var(--confirmed); border: 1.5px solid var(--confirmed); border-radius:4px;
+    padding: 2px 6px; transform: rotate(-6deg); display:inline-block;
+    animation: stampIn 0.25s ease-out;
+  }
+  @keyframes stampIn{ from{ transform: rotate(-6deg) scale(1.6); opacity:0;} to{ transform: rotate(-6deg) scale(1); opacity:1; } }
+  .row-actions{ display:flex; gap:8px; }
+  .row-actions button{
+    background:transparent; border:1px solid var(--line-dark); color:var(--text-dim);
+    font-size:12px; padding:5px 9px; border-radius:5px; cursor:pointer; font-family: var(--sans);
+  }
+  .row-actions button:hover{ color: var(--text-on-ink); border-color: var(--steel); }
+  .row-actions button.danger:hover{ color:#fff; background: var(--danger); border-color: var(--danger); }
+  .locked-note{ font-size:11px; color: var(--text-dim); }
+  .empty-row td{ text-align:center; color: var(--text-dim); padding: 24px; font-style:italic; }
+
+  /* ---------- Weekly summary ---------- */
+  .week-block{ border-bottom: 1px solid var(--line-dark); padding: 14px 0; }
+  .week-block:last-child{ border-bottom:none; }
+  .week-head{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; flex-wrap:wrap; gap:6px;}
+  .week-head .label{ font-family: var(--mono); font-size:13px; color: var(--text-on-ink); }
+  .week-totals{ display:flex; gap:22px; flex-wrap:wrap; }
+  .week-totals .who{ font-size:13px; }
+  .week-totals .who .nm{ color: var(--text-dim); }
+  .week-totals .who .hv{ font-family: var(--mono); font-weight:600; color: var(--confirmed); }
+  .week-totals .who .hv.has-pending::after{ content: " *"; color: var(--pending); }
+
+  footer{ margin-top: 30px; text-align:center; }
+  footer button{
+    background:transparent; border:1px solid var(--line-dark); color:var(--text-dim);
+    font-size:12px; padding:7px 12px; border-radius:6px; cursor:pointer; margin: 0 4px;
+    font-family: var(--sans);
+  }
+  footer button:hover{ color: var(--text-on-ink); border-color: var(--steel); }
+  footer .note{ font-size:11px; color: var(--text-dim); margin-top:10px; line-height:1.6; max-width: 560px; margin-left:auto; margin-right:auto; }
+  input[type=file]{ display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <svg class="clock-face" viewBox="0 0 64 64" id="clockFace" aria-hidden="true">
+      <circle class="rim" cx="32" cy="32" r="30"/>
+      <g id="ticks"></g>
+      <line class="hand hr" x1="32" y1="32" x2="32" y2="18"/>
+      <line class="hand min" x1="32" y1="32" x2="32" y2="12"/>
+      <line class="hand sec" x1="32" y1="32" x2="32" y2="10"/>
+    </svg>
+    <div>
+      <h1>Time Ledger</h1>
+      <p>Clock in, clock out, get confirmed by the other person.</p>
+    </div>
+    <div class="actor-bar">
+      <span class="label">I am logging in as</span>
+      <div class="actor-btns" id="actorBtns"></div>
+      <div class="passcode-link" id="passcodeLink"></div>
+    </div>
+  </header>
+
+  <section class="totals" id="totalsCards"></section>
+
+  <section class="panel">
+    <h2 id="formHeading">Log a session</h2>
+    <p class="logging-for">Logging time for <b id="loggingForName">—</b>. Switch who you are above if that's wrong.</p>
+    <form class="entry-form" id="entryForm">
+      <div class="field">
+        <label for="fDate">Date</label>
+        <input type="date" id="fDate" required />
+      </div>
+      <div class="field">
+        <label for="fHoursIn">Hours in</label>
+        <input type="number" id="fHoursIn" min="0" step="0.01" placeholder="e.g. 0.00" required />
+      </div>
+      <div class="field">
+        <label for="fHoursOut">Hours out</label>
+        <input type="number" id="fHoursOut" min="0" step="0.01" placeholder="e.g. 7.50" required />
+      </div>
+      <div class="field notes">
+        <label for="fNotes">Notes (optional)</label>
+        <input type="text" id="fNotes" placeholder="e.g. covered the morning shift" />
+      </div>
+      <button type="submit" id="submitBtn">Add entry</button>
+      <button type="button" class="cancel-edit" id="cancelEditBtn" style="display:none;">Cancel edit</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Entries</h2>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Person</th><th>Date</th><th>Hours In</th><th>Hours Out</th><th>Hours</th>
+            <th>Notes</th><th>Confirmed</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="entriesBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Weekly totals</h2>
+    <div id="weeklySummary"></div>
+  </section>
+
+  <footer>
+    <button id="exportBtn">Export backup (.json)</button>
+    <button id="importBtn">Import backup</button>
+    <button id="resetBtn">Reset all data</button>
+    <button id="adminPasscodeBtn">Set/change admin passcode</button>
+    <input type="file" id="importFile" accept="application/json" />
+    <p class="note">
+      Data is saved in this browser only (localStorage). If the two of you use different
+      computers, this page won't sync between you automatically — use "Export backup" on one
+      device and "Import backup" on the other, or host this behind a small shared database if you
+      need live syncing. * next to a weekly total means part of it is still unconfirmed.
+      Resetting all data requires the admin passcode.
+    </p>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  const STORAGE_KEY = "time_ledger_v1";
+
+  function defaultState(){
+    return {
+      people: { a: "Person A", b: "Person B" },
+      actor: "a",
+      entries: [],
+      passcodes: { a: null, b: null },
+      adminPasscode: null
+    };
+  }
+
+  function load(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      if(!parsed.people || !parsed.entries) return defaultState();
+      if(!parsed.passcodes) parsed.passcodes = { a: null, b: null };
+      if(parsed.adminPasscode === undefined) parsed.adminPasscode = null;
+      return parsed;
+    }catch(e){
+      console.error("Failed to load saved data, starting fresh.", e);
+      return defaultState();
+    }
+  }
+
+  function save(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  let state = load();
+  let editingId = null;
+
+  function uid(){
+    return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+  }
+
+  function otherPerson(p){ return p === 'a' ? 'b' : 'a'; }
+
+  function lastMeterReading(person){
+    const entries = state.entries.filter(e=>e.person===person);
+    if(entries.length === 0) return 0;
+    const sorted = [...entries].sort((a,b)=> a.date.localeCompare(b.date) || (a.hoursOut - b.hoursOut));
+    return sorted[sorted.length-1].hoursOut;
+  }
+
+  function formatHours(h){
+    return Number(h).toFixed(2) + "h";
+  }
+
+  function computeHours(hoursIn, hoursOut){
+    return Math.round((hoursOut - hoursIn)*100)/100;
+  }
+
+  function formatMeter(n){
+    if(n === null || n === undefined || n === '') return '';
+    return Number(n).toFixed(2);
+  }
+
+  function formatDate(dstr){
+    const d = new Date(dstr + "T00:00:00");
+    return d.toLocaleDateString(undefined, { weekday:'short', month:'short', day:'numeric' });
+  }
+
+  function getMonday(dstr){
+    const d = new Date(dstr + "T00:00:00");
+    const day = d.getDay(); // 0 sun .. 6 sat
+    const diff = (day === 0 ? -6 : 1 - day);
+    d.setDate(d.getDate() + diff);
+    return d;
+  }
+
+  function weekKey(dstr){
+    const mon = getMonday(dstr);
+    return mon.toISOString().slice(0,10);
+  }
+
+  function weekLabel(mondayKey){
+    const mon = new Date(mondayKey + "T00:00:00");
+    const sun = new Date(mon); sun.setDate(sun.getDate()+6);
+    const opts = { month:'short', day:'numeric' };
+    const yr = mon.getFullYear() !== new Date().getFullYear() ? ", " + mon.getFullYear() : ", " + mon.getFullYear();
+    return mon.toLocaleDateString(undefined,opts) + " – " + sun.toLocaleDateString(undefined,opts) + yr;
+  }
+
+  // ---------- Rendering ----------
+
+  function renderActorButtons(){
+    const wrap = document.getElementById('actorBtns');
+    wrap.innerHTML = '';
+    ['a','b'].forEach(p=>{
+      const btn = document.createElement('button');
+      btn.textContent = state.people[p];
+      btn.className = state.actor === p ? 'active' : '';
+      btn.addEventListener('click', ()=>{
+        state.actor = p;
+        editingId = null;
+        save();
+        renderAll();
+        document.getElementById('fHoursIn').value = lastMeterReading(state.actor);
+        document.getElementById('fHoursOut').value = '';
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  function personTotals(person){
+    let confirmed = 0, pending = 0;
+    state.entries.filter(e=>e.person===person).forEach(e=>{
+      if(e.confirmed) confirmed += e.hours; else pending += e.hours;
+    });
+    return { confirmed, pending };
+  }
+
+  function renderTotalsCards(){
+    const wrap = document.getElementById('totalsCards');
+    wrap.innerHTML = '';
+    ['a','b'].forEach(p=>{
+      const t = personTotals(p);
+      const card = document.createElement('div');
+      card.className = 'total-card';
+      card.innerHTML = `
+        <span class="name" data-person="${p}" title="Click to rename">${state.people[p]}</span>
+        <div class="big">${formatHours(t.confirmed)}</div>
+        <div class="sub">confirmed total${t.pending > 0 ? ` &middot; <b class="pending-num">${formatHours(t.pending)} pending</b>` : ''}</div>
+      `;
+      wrap.appendChild(card);
+    });
+    wrap.querySelectorAll('.name').forEach(el=>{
+      el.addEventListener('click', ()=>{
+        const p = el.getAttribute('data-person');
+        const next = prompt("Rename this person:", state.people[p]);
+        if(next && next.trim()){
+          state.people[p] = next.trim();
+          save();
+          renderAll();
+        }
+      });
+    });
+  }
+
+  function renderLoggingFor(){
+    document.getElementById('loggingForName').textContent = state.people[state.actor];
+  }
+
+  function renderPasscodeLink(){
+    const wrap = document.getElementById('passcodeLink');
+    const has = !!state.passcodes[state.actor];
+    wrap.innerHTML = `<a id="passcodeAction">${has ? 'Change' : 'Set'} ${state.people[state.actor]}'s passcode</a>`;
+    document.getElementById('passcodeAction').addEventListener('click', ()=> setPasscode(state.actor));
+  }
+
+  function setPasscode(person){
+    const has = !!state.passcodes[person];
+    if(has){
+      const current = prompt("Enter " + state.people[person] + "'s current passcode:");
+      if(current === null) return;
+      if(current !== state.passcodes[person]){ alert("Incorrect passcode."); return; }
+    }
+    const next = prompt("Set a new passcode for " + state.people[person] + ":");
+    if(next === null) return;
+    if(!next.trim()){ alert("Passcode can't be empty."); return; }
+    const confirmNext = prompt("Confirm the new passcode:");
+    if(confirmNext === null) return;
+    if(next !== confirmNext){ alert("Passcodes didn't match — try again."); return; }
+    state.passcodes[person] = next;
+    save();
+    renderAll();
+    alert("Passcode saved for " + state.people[person] + ".");
+  }
+
+  function verifyPasscode(person){
+    if(!state.passcodes[person]){
+      alert(state.people[person] + " hasn't set a passcode yet. Use the passcode link near the top to set one first.");
+      return false;
+    }
+    const entered = prompt("Enter " + state.people[person] + "'s passcode to confirm this entry:");
+    if(entered === null) return false;
+    if(entered !== state.passcodes[person]){ alert("Incorrect passcode — entry not confirmed."); return false; }
+    return true;
+  }
+
+  function setAdminPasscode(){
+    const has = !!state.adminPasscode;
+    if(has){
+      const current = prompt("Enter the current admin passcode:");
+      if(current === null) return;
+      if(current !== state.adminPasscode){ alert("Incorrect passcode."); return; }
+    }
+    const next = prompt("Set a new admin passcode:");
+    if(next === null) return;
+    if(!next.trim()){ alert("Passcode can't be empty."); return; }
+    const confirmNext = prompt("Confirm the new admin passcode:");
+    if(confirmNext === null) return;
+    if(next !== confirmNext){ alert("Passcodes didn't match — try again."); return; }
+    state.adminPasscode = next;
+    save();
+    alert("Admin passcode saved.");
+  }
+
+  function verifyAdminPasscode(){
+    if(!state.adminPasscode){
+      alert("No admin passcode has been set yet. Click \"Set/change admin passcode\" first.");
+      return false;
+    }
+    const entered = prompt("Enter the admin passcode to reset all data:");
+    if(entered === null) return false;
+    if(entered !== state.adminPasscode){ alert("Incorrect admin passcode — data was not reset."); return false; }
+    return true;
+  }
+
+  function renderEntries(){
+    const body = document.getElementById('entriesBody');
+    body.innerHTML = '';
+    const sorted = [...state.entries].sort((a,b)=> b.date.localeCompare(a.date));
+
+    if(sorted.length === 0){
+      body.innerHTML = '<tr class="empty-row"><td colspan="8">No entries yet — log the first session above.</td></tr>';
+      return;
+    }
+
+    sorted.forEach(e=>{
+      const tr = document.createElement('tr');
+      if(e.confirmed) tr.className = 'confirmed';
+      const canConfirm = !e.confirmed && state.actor !== e.person;
+      const iOwnUnconfirmed = !e.confirmed && state.actor === e.person;
+
+      tr.innerHTML = `
+        <td><span class="person-tag ${e.person}">${state.people[e.person]}</span></td>
+        <td>${formatDate(e.date)}</td>
+        <td>${formatMeter(e.hoursIn)}</td>
+        <td>${formatMeter(e.hoursOut)}</td>
+        <td class="hours">${formatHours(e.hours)}</td>
+        <td class="notes-cell">${e.notes ? escapeHtml(e.notes) : ''}</td>
+        <td class="confirm-cell">
+          ${e.confirmed
+            ? `<span class="stamp">CONFIRMED</span>`
+            : `<span class="confirm-wrap">
+                 <input type="checkbox" ${canConfirm ? '' : 'disabled'} data-id="${e.id}" />
+               </span>`
+          }
+        </td>
+        <td>
+          ${e.confirmed
+            ? `<span class="locked-note">locked</span>`
+            : (iOwnUnconfirmed
+                ? `<div class="row-actions">
+                     <button data-edit="${e.id}">Edit</button>
+                     <button data-del="${e.id}" class="danger">Delete</button>
+                   </div>`
+                : `<span class="locked-note">awaiting your confirmation</span>`)
+          }
+        </td>
+      `;
+      body.appendChild(tr);
+    });
+
+    body.querySelectorAll('input[type=checkbox][data-id]').forEach(cb=>{
+      cb.addEventListener('change', ()=>{
+        if(cb.checked) confirmEntry(cb.getAttribute('data-id'));
+      });
+    });
+    body.querySelectorAll('button[data-del]').forEach(btn=>{
+      btn.addEventListener('click', ()=> deleteEntry(btn.getAttribute('data-del')));
+    });
+    body.querySelectorAll('button[data-edit]').forEach(btn=>{
+      btn.addEventListener('click', ()=> startEdit(btn.getAttribute('data-edit')));
+    });
+  }
+
+  function escapeHtml(str){
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  function renderWeeklySummary(){
+    const wrap = document.getElementById('weeklySummary');
+    wrap.innerHTML = '';
+    if(state.entries.length === 0){
+      wrap.innerHTML = '<p class="locked-note">Nothing to total yet.</p>';
+      return;
+    }
+    const weeks = {};
+    state.entries.forEach(e=>{
+      const wk = weekKey(e.date);
+      if(!weeks[wk]) weeks[wk] = { a:{confirmed:0,pending:0}, b:{confirmed:0,pending:0} };
+      const bucket = e.confirmed ? 'confirmed' : 'pending';
+      weeks[wk][e.person][bucket] += e.hours;
+    });
+    const keys = Object.keys(weeks).sort((a,b)=> b.localeCompare(a));
+    keys.forEach(wk=>{
+      const w = weeks[wk];
+      const block = document.createElement('div');
+      block.className = 'week-block';
+      block.innerHTML = `
+        <div class="week-head">
+          <span class="label">Week of ${weekLabel(wk)}</span>
+        </div>
+        <div class="week-totals">
+          <div class="who">
+            <span class="nm">${state.people.a}:</span>
+            <span class="hv ${w.a.pending>0?'has-pending':''}">${formatHours(w.a.confirmed)}</span>
+            ${w.a.pending>0 ? `<span class="locked-note">(+${formatHours(w.a.pending)} pending)</span>` : ''}
+          </div>
+          <div class="who">
+            <span class="nm">${state.people.b}:</span>
+            <span class="hv ${w.b.pending>0?'has-pending':''}">${formatHours(w.b.confirmed)}</span>
+            ${w.b.pending>0 ? `<span class="locked-note">(+${formatHours(w.b.pending)} pending)</span>` : ''}
+          </div>
+        </div>
+      `;
+      wrap.appendChild(block);
+    });
+  }
+
+  function renderAll(){
+    renderActorButtons();
+    renderTotalsCards();
+    renderLoggingFor();
+    renderEntries();
+    renderWeeklySummary();
+    renderPasscodeLink();
+  }
+
+  // ---------- Actions ----------
+
+  function confirmEntry(id){
+    const e = state.entries.find(x=>x.id===id);
+    if(!e || e.confirmed) return;
+    if(state.actor === e.person){
+      alert("You can't confirm your own entry — ask " + state.people[otherPerson(e.person)] + " to confirm it.");
+      renderEntries();
+      return;
+    }
+    if(!verifyPasscode(state.actor)){
+      renderEntries();
+      return;
+    }
+    e.confirmed = true;
+    e.confirmedAt = new Date().toISOString();
+    save();
+    renderAll();
+  }
+
+  function deleteEntry(id){
+    const e = state.entries.find(x=>x.id===id);
+    if(!e || e.confirmed) return;
+    if(!confirm("Delete this unconfirmed entry?")) return;
+    state.entries = state.entries.filter(x=>x.id!==id);
+    save();
+    renderAll();
+  }
+
+  function startEdit(id){
+    const e = state.entries.find(x=>x.id===id);
+    if(!e || e.confirmed) return;
+    editingId = id;
+    document.getElementById('fDate').value = e.date;
+    document.getElementById('fHoursIn').value = e.hoursIn;
+    document.getElementById('fHoursOut').value = e.hoursOut;
+    document.getElementById('fNotes').value = e.notes || '';
+    document.getElementById('submitBtn').textContent = 'Update entry';
+    document.getElementById('cancelEditBtn').style.display = 'inline-block';
+    document.getElementById('formHeading').textContent = 'Editing session';
+    window.scrollTo({ top: document.querySelector('.entry-form').getBoundingClientRect().top + window.scrollY - 20, behavior:'smooth' });
+  }
+
+  function resetForm(){
+    editingId = null;
+    document.getElementById('entryForm').reset();
+    document.getElementById('fDate').value = todayStr();
+    document.getElementById('fHoursIn').value = lastMeterReading(state.actor);
+    document.getElementById('submitBtn').textContent = 'Add entry';
+    document.getElementById('cancelEditBtn').style.display = 'none';
+    document.getElementById('formHeading').textContent = 'Log a session';
+  }
+
+  function todayStr(){
+    const d = new Date();
+    const off = d.getTimezoneOffset();
+    const local = new Date(d.getTime() - off*60000);
+    return local.toISOString().slice(0,10);
+  }
+
+  document.getElementById('entryForm').addEventListener('submit', function(ev){
+    ev.preventDefault();
+    const date = document.getElementById('fDate').value;
+    const hoursIn = parseFloat(document.getElementById('fHoursIn').value);
+    const hoursOut = parseFloat(document.getElementById('fHoursOut').value);
+    const notes = document.getElementById('fNotes').value.trim();
+
+    if(!date || isNaN(hoursIn) || isNaN(hoursOut)){ alert("Please fill in date, hours in, and hours out."); return; }
+    if(hoursIn < 0 || hoursOut < 0){ alert("Hours in/out can't be negative."); return; }
+
+    const hoursVal = computeHours(hoursIn, hoursOut);
+    if(hoursVal <= 0){ alert("Hours out must be greater than hours in."); return; }
+    if(hoursVal > 24){ alert("A single entry can't be more than 24 hours."); return; }
+
+    if(editingId){
+      const e = state.entries.find(x=>x.id===editingId);
+      if(e && !e.confirmed){
+        e.date = date; e.hoursIn = hoursIn; e.hoursOut = hoursOut; e.hours = hoursVal; e.notes = notes;
+      }
+    } else {
+      state.entries.push({
+        id: uid(),
+        person: state.actor,
+        date, notes,
+        hoursIn, hoursOut,
+        hours: hoursVal,
+        confirmed: false,
+        confirmedAt: null
+      });
+    }
+    save();
+    resetForm();
+    renderAll();
+  });
+
+  document.getElementById('cancelEditBtn').addEventListener('click', resetForm);
+
+  document.getElementById('exportBtn').addEventListener('click', function(){
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type:'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'time-ledger-backup-' + todayStr() + '.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('importBtn').addEventListener('click', function(){
+    document.getElementById('importFile').click();
+  });
+
+  document.getElementById('importFile').addEventListener('change', function(ev){
+    const file = ev.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(){
+      try{
+        const parsed = JSON.parse(reader.result);
+        if(!parsed.people || !parsed.entries) throw new Error("bad format");
+        if(!parsed.passcodes) parsed.passcodes = { a: null, b: null };
+        if(parsed.adminPasscode === undefined) parsed.adminPasscode = null;
+        if(!confirm("This will replace all current data in this browser with the imported backup. Continue?")) return;
+        state = parsed;
+        save();
+        renderAll();
+      }catch(e){
+        alert("That file doesn't look like a valid Time Ledger backup.");
+      }
+    };
+    reader.readAsText(file);
+    ev.target.value = '';
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', function(){
+    if(!verifyAdminPasscode()) return;
+    if(!confirm("This will erase all entries and names in this browser. This can't be undone. Continue?")) return;
+    state = defaultState();
+    save();
+    resetForm();
+    renderAll();
+  });
+
+  document.getElementById('adminPasscodeBtn').addEventListener('click', setAdminPasscode);
+
+  // ---------- Clock face (signature element) ----------
+  (function setupClock(){
+    const ticksGroup = document.getElementById('ticks');
+    for(let i=0;i<12;i++){
+      const angle = (i*30) * Math.PI/180;
+      const x1 = 32 + 24*Math.sin(angle), y1 = 32 - 24*Math.cos(angle);
+      const x2 = 32 + 27*Math.sin(angle), y2 = 32 - 27*Math.cos(angle);
+      const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('x1',x1); line.setAttribute('y1',y1);
+      line.setAttribute('x2',x2); line.setAttribute('y2',y2);
+      line.setAttribute('class','tick');
+      ticksGroup.appendChild(line);
+    }
+    const hrHand = document.querySelector('.hand.hr');
+    const minHand = document.querySelector('.hand.min');
+    const secHand = document.querySelector('.hand.sec');
+    function tick(){
+      const now = new Date();
+      const s = now.getSeconds(), m = now.getMinutes(), h = now.getHours()%12;
+      secHand.setAttribute('transform', `rotate(${s*6} 32 32)`);
+      minHand.setAttribute('transform', `rotate(${m*6 + s*0.1} 32 32)`);
+      hrHand.setAttribute('transform', `rotate(${h*30 + m*0.5} 32 32)`);
+    }
+    tick();
+    setInterval(tick, 1000);
+  })();
+
+  // ---------- Init ----------
+  document.getElementById('fDate').value = todayStr();
+  document.getElementById('fHoursIn').value = lastMeterReading(state.actor);
+  renderAll();
+
+})();
+</script>
+</body>
+</html>
